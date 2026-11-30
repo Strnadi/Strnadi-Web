@@ -499,6 +499,83 @@ export const getRecordingPartSound = async (
   };
 };
 
+/** A named song element the model found inside a part. Times in seconds. */
+export interface ClassificationElement {
+  name: string;
+  start: number;
+  end: number;
+  confidence: number;
+}
+
+/** Known `intervalSource` values; the API may add more. */
+export type ClassificationIntervalSource =
+  | 'elements'
+  | 'ending'
+  | 'segmenter'
+  | (string & {});
+
+export interface ClassificationSegment {
+  /** [start, end] in seconds from the beginning of the part's audio. */
+  interval: [number, number];
+  intervalSource: ClassificationIntervalSource | null;
+  /** The model's estimate of where the song ends. */
+  ending: number | null;
+  label: string | null;
+  confidence: number | null;
+  fullPredictions: Record<string, number> | null;
+  isRepresentant: boolean | null;
+  elements: ClassificationElement[] | null;
+  elementSequence: string | null;
+  labelFromElements: string | null;
+  elementsAgree: boolean | null;
+  embedding: number[] | null;
+  mapPosition: [number, number] | null;
+}
+
+export interface ClassificationResult {
+  segments: ClassificationSegment[];
+  representantId: number | null;
+  duration: number | null;
+  model: {
+    labels: string[];
+    outputs: string[];
+    tags: string[] | null;
+    frameSeconds: number | null;
+    embeddingSize: number | null;
+  } | null;
+  scan: {
+    windows: number;
+    classified: number;
+  } | null;
+  elements: ClassificationElement[] | null;
+  tags: {
+    frameSeconds: number;
+    names: string[];
+    /** [frame index][index into names]. */
+    probabilities: number[][];
+  } | null;
+}
+
+/**
+ * The model's analysis of one part.
+ *
+ * Resolves to `null` when the API answers 204 - no analysis is available for
+ * the part. That is deliberately distinct from a result with `segments: []`,
+ * which means the model analysed the audio and found nothing.
+ */
+export const getRecordingPartAnalysis = async (
+  token: string,
+  partId: Numeric,
+  signal?: AbortSignal
+): Promise<ClassificationResult | null> => {
+  const response = await axios.get<ClassificationResult | ''>(
+    `/recordings/part/${partId}/analysis`,
+    { headers: { Authorization: `Bearer ${token}` }, signal }
+  );
+  if (response.status === 204 || !response.data) return null;
+  return response.data;
+};
+
 export const getFilteredRecordings = async (options?: {
   recordingId?: Numeric;
   /** Only the parts whose dialect a reviewer has confirmed. */

@@ -5,6 +5,28 @@
     @keydown.space.prevent="onSpacebarDown"
     @keyup.space.prevent="onSpacebarUp"
   >
+    <div class="w-full">
+    <div
+      v-if="visibleAnnotations.lanes > 0"
+      class="spectrogram-annotations relative w-full overflow-hidden"
+      :style="{ height: `${visibleAnnotations.lanes * ANNOTATION_LANE_HEIGHT}px` }"
+    >
+      <div
+        v-for="a in visibleAnnotations.items"
+        :key="a.key"
+        class="spectrogram-annotation absolute flex items-center justify-center overflow-hidden border-x border-white text-sm font-medium text-gray-900 select-none"
+        :style="{
+          left: `${a.left}px`,
+          width: `${a.width}px`,
+          top: `${a.lane * ANNOTATION_LANE_HEIGHT}px`,
+          height: `${ANNOTATION_LANE_HEIGHT}px`,
+          backgroundColor: a.color
+        }"
+        :title="a.title"
+      >
+        <span v-if="a.width >= 14">{{ a.label }}</span>
+      </div>
+    </div>
     <div
       ref="spectrogramContainerRef"
       class="relative w-full overflow-hidden"
@@ -458,6 +480,7 @@
         </button>
       </div>
     </div>
+    </div>
 
     <!-- Context Menu for Ranges -->
     <Teleport
@@ -616,6 +639,7 @@ import {
 import { useDebounceFn } from '@vueuse/core';
 import type { Numeric } from '@/types/basic';
 import type {
+  SpectrogramAnnotation,
   SpectrogramRange,
   SpectrogramRangeCreated,
   SpectrogramRangeInputSource
@@ -718,6 +742,8 @@ interface Props {
   audioUrls: string | string[];
   audioElementProp?: HTMLAudioElement | null;
   selected?: Range[];
+  /** Labelled stretches drawn in a band above the spectrogram. */
+  annotations?: SpectrogramAnnotation[];
   width?: number;
   height?: number;
   margin?: { top: number; right: number; bottom: number; left: number };
@@ -741,6 +767,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   audioElementProp: undefined,
   selected: () => [],
+  annotations: () => [],
   width: 0,
   height: 0,
   margin: () => {
@@ -1648,6 +1675,97 @@ function timeToIndex(t: number): number {
   }
   return clamp(lo, 0, A.length - 1);
 }
+
+// The stretch of the timeline currently on screen, in seconds, and the pixel
+// span it is drawn into.
+const viewWindow = computed(() => {
+  const total = spectrogramData.value.length;
+  if (!isLoaded.value || !total) return null;
+  const dispW = containerWidth.value - margin.value.left - margin.value.right;
+  if (dispW <= 0) return null;
+  const sIdx = Math.floor(offsetIndex.value);
+  const eIdx = Math.min(sIdx + Math.floor(windowSize.value), total);
+  if (sIdx >= eIdx || sIdx < 0 || sIdx >= total) return null;
+  const v0 = spectrogramData.value[sIdx]?.time;
+  const v1 = spectrogramData.value[Math.max(sIdx, eIdx - 1)]?.time;
+  if (v0 === undefined || v1 === undefined || v1 <= v0) return null;
+  return { v0, v1, dispW };
+});
+
+const ANNOTATION_LANE_HEIGHT = 28;
+
+/**
+ * Maps an annotation onto the displayed timeline. When only the selections are
+ * shown they are joined back to back, so an annotation is cut to the parts
+ * that fall inside a selection and each piece is shifted to its joined place.
+ */
+function getAnnotationPieces(annotation: SpectrogramAnnotation) {
+  const timeline = joinedRangeTimelineMap.value;
+  if (!timeline) return [{ start: annotation.start, end: annotation.end }];
+
+  const pieces: { start: number; end: number }[] = [];
+  for (const range of ranges.value) {
+    const joined = timeline.get(range.id);
+    if (!joined) continue;
+    const start = Math.max(annotation.start, range.start);
+    const end = Math.min(annotation.end, range.end);
+    if (end <= start) continue;
+    pieces.push({
+      start: joined.start + (start - range.start),
+      end: joined.start + (end - range.start)
+    });
+  }
+  return pieces;
+}
+
+// Annotations in view, stacked into lanes so overlapping ones stay readable.
+const visibleAnnotations = computed(() => {
+  const items: {
+    key: string;
+    left: number;
+    width: number;
+    lane: number;
+    label: string;
+    title: string;
+    color: string;
+  }[] = [];
+  const view = viewWindow.value;
+  if (!view || !props.annotations.length) return { items, lanes: 0 };
+
+  const { v0, v1, dispW } = view;
+  const dur = v1 - v0;
+  const laneEnds: number[] = [];
+  const pieces = props.annotations
+    .flatMap((annotation) =>
+      getAnnotationPieces(annotation).map((piece, index) => ({
+        annotation,
+        index,
+        ...piece
+      }))
+    )
+    .sort((a, b) => a.start - b.start);
+
+  for (const piece of pieces) {
+    if (piece.end <= v0 || piece.start >= v1) continue;
+    const left =
+      margin.value.left + ((Math.max(piece.start, v0) - v0) / dur) * dispW;
+    const right =
+      margin.value.left + ((Math.min(piece.end, v1) - v0) / dur) * dispW;
+    let lane = laneEnds.findIndex((end) => end <= left);
+    if (lane === -1) lane = laneEnds.push(0) - 1;
+    laneEnds[lane] = right;
+    items.push({
+      key: `${piece.annotation.id}-${piece.index}`,
+      left,
+      width: Math.max(1, right - left),
+      lane,
+      label: piece.annotation.label,
+      title: piece.annotation.title ?? piece.annotation.label,
+      color: piece.annotation.color
+    });
+  }
+  return { items, lanes: laneEnds.length };
+});
 
 // Visible ranges in current view
 const visibleRanges = computed(() => {

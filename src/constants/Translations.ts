@@ -646,6 +646,7 @@ export const translations = {
         display_options: 'Možnosti zobrazení',
         hide_unknown: 'Skrýt nedokončená a neznámá nářečí',
         only_representatives: 'Pouze reprezentativní úseky',
+        show_song_elements: 'Zobrazit prvky zpěvu nad spektrogramem',
         representative: 'Reprezentativní úsek',
         no_dialects: 'V této nahrávce nejsou zobrazena žádná nářečí.',
         unknown_dialect: 'Neznámé nářečí',
@@ -672,7 +673,15 @@ export const translations = {
         upload_confirmed_label: 'Nahrání ověřeno',
         upload_confirmed_yes: 'Ano',
         upload_confirmed_no: 'Ne',
-        not_found: 'Nahrávka nebyla nalezena.'
+        not_found: 'Nahrávka nebyla nalezena.',
+        model_analysis_heading: 'Analýza modelem',
+        model_analysis_part: 'Část',
+        model_analysis_unavailable: 'Podrobná analýza není k dispozici.',
+        model_analysis_empty: 'Model nahrávku analyzoval a nenašel žádný zpěv.',
+        model_analysis_error: 'Analýzu se nepodařilo načíst.',
+        model_analysis_unknown_label: 'Bez určení',
+        model_analysis_elements: 'Prvky',
+        model_analysis_elements_disagree: 'Prvky ukazují na jiné nářečí'
       },
       messages: {
         updated: 'Nahrávka byla upravena.',
@@ -1479,6 +1488,7 @@ export const translations = {
         display_options: 'Display options',
         hide_unknown: 'Hide unfinished and unknown dialects',
         only_representatives: 'Representative segments only',
+        show_song_elements: 'Show song elements above the spectrogram',
         representative: 'Representative segment',
         no_dialects: 'No dialects are shown for this recording.',
         unknown_dialect: 'Unknown dialect',
@@ -1505,7 +1515,17 @@ export const translations = {
         upload_confirmed_label: 'Upload verified',
         upload_confirmed_yes: 'Yes',
         upload_confirmed_no: 'No',
-        not_found: 'Recording not found.'
+        not_found: 'Recording not found.',
+        model_analysis_heading: 'Model analysis',
+        model_analysis_part: 'Part',
+        model_analysis_unavailable: 'Detailed analysis is not available.',
+        model_analysis_empty:
+          'The model analysed this recording and found no song.',
+        model_analysis_error: 'The analysis could not be loaded.',
+        model_analysis_unknown_label: 'Unlabelled',
+        model_analysis_elements: 'Elements',
+        model_analysis_elements_disagree:
+          'Elements point to a different dialect'
       },
       messages: {
         updated: 'Recording was updated.',
@@ -2329,6 +2349,7 @@ export const translations = {
         display_options: 'Anzeigeoptionen',
         hide_unknown: 'Unfertige und unbekannte Dialekte ausblenden',
         only_representatives: 'Nur repräsentative Abschnitte',
+        show_song_elements: 'Gesangselemente über dem Spektrogramm anzeigen',
         representative: 'Repräsentativer Abschnitt',
         no_dialects: 'Für diese Aufnahme werden keine Dialekte angezeigt.',
         unknown_dialect: 'Unbekannter Dialekt',
@@ -2355,7 +2376,18 @@ export const translations = {
         upload_confirmed_label: 'Upload bestätigt',
         upload_confirmed_yes: 'Ja',
         upload_confirmed_no: 'Nein',
-        not_found: 'Aufnahme nicht gefunden.'
+        not_found: 'Aufnahme nicht gefunden.',
+        model_analysis_heading: 'Modellanalyse',
+        model_analysis_part: 'Teil',
+        model_analysis_unavailable:
+          'Eine detaillierte Analyse ist nicht verfügbar.',
+        model_analysis_empty:
+          'Das Modell hat die Aufnahme analysiert und keinen Gesang gefunden.',
+        model_analysis_error: 'Die Analyse konnte nicht geladen werden.',
+        model_analysis_unknown_label: 'Ohne Zuordnung',
+        model_analysis_elements: 'Elemente',
+        model_analysis_elements_disagree:
+          'Die Elemente deuten auf einen anderen Dialekt hin'
       },
       messages: {
         updated: 'Die Aufnahme wurde aktualisiert.',

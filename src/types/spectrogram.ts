@@ -19,3 +19,18 @@ export interface SpectrogramRangeCreated<Payload = unknown> {
     y: number;
   };
 }
+
+/**
+ * A labelled stretch drawn in a band above the spectrogram, e.g. a song
+ * element the model recognised. Times are in seconds on the same timeline as
+ * `SpectrogramRange`.
+ */
+export interface SpectrogramAnnotation {
+  id: Numeric;
+  start: number;
+  end: number;
+  label: string;
+  color: string;
+  /** Shown on hover; defaults to the label. */
+  title?: string;
+}

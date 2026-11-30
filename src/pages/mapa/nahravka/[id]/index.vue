@@ -5,10 +5,15 @@ meta:
 
 <script setup vapor lang="ts">
 import { computed, ref } from 'vue';
-import { useQuery } from '@tanstack/vue-query';
+import { useQueries, useQuery } from '@tanstack/vue-query';
 import { useRouteParams } from '@vueuse/router';
 import { divIcon } from 'leaflet';
-import { getRecording, getFilteredRecordings } from '@/api/recordings';
+import { isAxiosError } from 'axios';
+import {
+  getRecording,
+  getFilteredRecordings,
+  getRecordingPartAnalysis
+} from '@/api/recordings';
 import type { FilteredPartModel } from '@/api/recordings';
 import { getRecordingPhotos, recordingPhotoDataUrl } from '@/api/photos';
 import { Permissions } from '@/api/permissions';
@@ -23,12 +28,14 @@ import ProfilePhoto from '@/components/ProfilePhoto.vue';
 import ExpandableImage from '@/components/ExpandableImage.vue';
 import TranslatedText, { t } from '@/components/TranslatedText.vue';
 import { getDialectStrings } from '@/utils/dialects';
+import { songElementAnnotations } from '@/utils/song-elements';
 
 const recordingId = useRouteParams<Numeric>('id');
 
 const dontShowUnknownDialects = ref(true);
 const showOnlyRepresentants = ref(true);
 const showAllDialects = ref(false);
+const showSongElements = ref(true);
 
 const {
   data: recording,
@@ -167,6 +174,84 @@ const getDialectColor = (part: FilteredPartModel) => {
     : fallbackDialectColor;
 };
 
+// Model analysis is bearer-authorized and per part. A 204 resolves to null
+// ("no detail available"), which the template keeps apart from an analysed
+// part whose segments came back empty ("analysed, nothing found").
+const isForbidden = (error: unknown) =>
+  isAxiosError(error) &&
+  (error.response?.status === 401 || error.response?.status === 403);
+
+const analysisQueries = useQueries({
+  queries: computed(() =>
+    (recording.value?.parts ?? []).map((part) => ({
+      queryKey: ['recording-part-analysis', part.id, accountStore.token],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        getRecordingPartAnalysis(accountStore.token!, part.id, signal),
+      enabled: Boolean(accountStore.token),
+      retry: (failureCount: number, error: Error) =>
+        !isForbidden(error) && failureCount < 2
+    }))
+  )
+});
+
+const partAnalyses = computed(() => {
+  const parts = recording.value?.parts ?? [];
+  const firstStart = firstPartStart.value;
+  return parts
+    .map((part, index) => {
+      const query = analysisQueries.value[index];
+      const start = part.startDate ? new Date(part.startDate).getTime() : null;
+      return {
+        part,
+        index,
+        // Segment intervals are relative to the part; shift them so the times
+        // line up with the spectrogram, which starts at the first part.
+        offset:
+          start !== null && firstStart !== null
+            ? Math.max(0, (start - firstStart) / 1000)
+            : 0,
+        isLoading: query?.isPending ?? true,
+        isError: query?.isError ?? false,
+        isForbidden: isForbidden(query?.error),
+        result: query?.data
+      };
+    })
+    .filter((entry) => !entry.isForbidden);
+});
+
+const elementAnnotations = computed(() =>
+  showSongElements.value
+    ? partAnalyses.value.flatMap((entry) =>
+        entry.result
+          ? songElementAnnotations(entry.result, entry.part.id, entry.offset)
+          : []
+      )
+    : []
+);
+
+const hasSongElements = computed(() =>
+  partAnalyses.value.some(
+    (entry) =>
+      entry.result &&
+      (entry.result.elements?.length ||
+        entry.result.segments.some((segment) => segment.elements?.length))
+  )
+);
+
+const formatSeconds = (seconds: number) => {
+  const total = Math.max(0, seconds);
+  return `${Math.floor(total / 60)}:${Math.floor(total % 60)
+    .toString()
+    .padStart(2, '0')}`;
+};
+
+const formatConfidence = (confidence: number | null) =>
+  confidence == null ? null : `${Math.round(confidence * 100)} %`;
+
+const getLabelColor = (label: string | null) =>
+  (label && DialectColors.value?.[label as keyof typeof DialectColors.value]) ||
+  fallbackDialectColor;
+
 const uploaderName = computed(() => {
   if (!uploader.value) return t('labels.user');
   return uploader.value.userName
@@ -260,6 +345,7 @@ const uploaderLocation = computed(() =>
           initial-viewport="fit-selection"
           :simple-controls="true"
           :selected="segments"
+          :annotations="elementAnnotations"
         >
           <template #range-tooltip="{ range }">
             <div class="recording-tooltip">
@@ -390,8 +476,142 @@ const uploaderLocation = computed(() =>
                     type="checkbox"
                   />
                 </label>
+                <label
+                  v-if="hasSongElements"
+                  class="recording-toggle"
+                >
+                  <span
+                    ><TranslatedText
+                      identifier="recordings.detail.show_song_elements"
+                  /></span>
+                  <input
+                    v-model="showSongElements"
+                    type="checkbox"
+                  />
+                </label>
               </div>
             </details>
+          </section>
+
+          <section
+            v-if="accountStore.token && partAnalyses.length"
+            class="recording-section recording-model"
+          >
+            <div class="recording-section__heading">
+              <div>
+                <p class="recording-section__kicker">
+                  <TranslatedText
+                    identifier="recordings.detail.analysis_label"
+                  />
+                </p>
+                <h2>
+                  <TranslatedText
+                    identifier="recordings.detail.model_analysis_heading"
+                  />
+                </h2>
+              </div>
+            </div>
+
+            <div
+              v-for="entry in partAnalyses"
+              :key="entry.part.id"
+              class="model-part"
+            >
+              <h3
+                v-if="partAnalyses.length > 1"
+                class="model-part__title"
+              >
+                <TranslatedText
+                  identifier="recordings.detail.model_analysis_part"
+                />
+                {{ entry.index + 1 }}
+              </h3>
+
+              <p
+                v-if="entry.isLoading"
+                class="recording-empty"
+              >
+                <TranslatedText identifier="states.loading" />
+              </p>
+              <p
+                v-else-if="entry.isError"
+                class="recording-empty"
+              >
+                <TranslatedText
+                  identifier="recordings.detail.model_analysis_error"
+                />
+              </p>
+              <p
+                v-else-if="entry.result === null"
+                class="recording-empty"
+              >
+                <TranslatedText
+                  identifier="recordings.detail.model_analysis_unavailable"
+                />
+              </p>
+              <p
+                v-else-if="!entry.result?.segments.length"
+                class="recording-empty"
+              >
+                <TranslatedText
+                  identifier="recordings.detail.model_analysis_empty"
+                />
+              </p>
+              <ul
+                v-else
+                class="dialect-list"
+              >
+                <li
+                  v-for="(segment, segmentIndex) in entry.result.segments"
+                  :key="segmentIndex"
+                  class="dialect-row"
+                >
+                  <span
+                    class="dialect-row__swatch"
+                    :style="{ backgroundColor: getLabelColor(segment.label) }"
+                  />
+                  <div class="dialect-row__content">
+                    <strong
+                      >{{
+                        segment.label ||
+                        t('recordings.detail.model_analysis_unknown_label')
+                      }}<template v-if="formatConfidence(segment.confidence)">
+                        · {{ formatConfidence(segment.confidence) }}</template
+                      ></strong
+                    >
+                    <span
+                      >{{
+                        formatSeconds(entry.offset + segment.interval[0])
+                      }}–{{
+                        formatSeconds(entry.offset + segment.interval[1])
+                      }}</span
+                    >
+                    <span v-if="segment.elementSequence">
+                      <TranslatedText
+                        identifier="recordings.detail.model_analysis_elements"
+                      />: {{ segment.elementSequence }}
+                    </span>
+                    <span
+                      v-if="
+                        segment.elementsAgree === false &&
+                        segment.labelFromElements
+                      "
+                      class="model-part__warning"
+                    >
+                      <TranslatedText
+                        identifier="recordings.detail.model_analysis_elements_disagree"
+                      />: {{ segment.labelFromElements }}
+                    </span>
+                  </div>
+                  <span
+                    v-if="segment.isRepresentant"
+                    class="dialect-row__featured"
+                    :title="t('recordings.detail.representative')"
+                    >★</span
+                  >
+                </li>
+              </ul>
+            </div>
           </section>
 
           <section
@@ -763,6 +983,20 @@ const uploaderLocation = computed(() =>
 .dialect-row__featured {
   color: #b48900;
   font-size: 1.2rem;
+}
+.model-part + .model-part {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--mobile-border);
+}
+.model-part__title {
+  margin: 0;
+  color: var(--mobile-muted);
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+.dialect-row__content .model-part__warning {
+  color: var(--mobile-danger);
 }
 .recording-empty {
   margin: 0;
