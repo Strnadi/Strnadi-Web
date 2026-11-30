@@ -1039,11 +1039,15 @@ const joinedRangeTimelineMap = computed(() => {
   if (!joinSelectionSegments.value || !ranges.value.length) {
     return null;
   }
-  const sortedRanges = [...ranges.value].sort((a, b) => a.start - b.start);
+  // Same order and clamping as the selection download, which lays the cut
+  // audio out back to back in exactly this way.
+  const sortedRanges = [...ranges.value].sort((a, b) =>
+    a.start === b.start ? a.end - b.end : a.start - b.start
+  );
   let cursor = 0;
   const mapped = new Map<Numeric, { start: number; end: number }>();
   for (const range of sortedRanges) {
-    const duration = Math.max(0, range.end - range.start);
+    const duration = Math.max(0, range.end - Math.max(0, range.start));
     const normalizedStart = cursor;
     const normalizedEnd = normalizedStart + duration;
     mapped.set(range.id, { start: normalizedStart, end: normalizedEnd });
@@ -1696,6 +1700,9 @@ const viewWindow = computed(() => {
 });
 
 const ANNOTATION_LANE_HEIGHT = 28;
+// Neighbouring elements' boundaries routinely overlap by a few frames; that
+// much is trimmed instead of pushing the later one onto a lane of its own.
+const ANNOTATION_OVERLAP_TOLERANCE_SECONDS = 0.15;
 
 /**
  * Maps an annotation onto the displayed timeline. When only the selections are
@@ -1710,12 +1717,13 @@ function getAnnotationPieces(annotation: SpectrogramAnnotation) {
   for (const range of ranges.value) {
     const joined = timeline.get(range.id);
     if (!joined) continue;
-    const start = Math.max(annotation.start, range.start);
+    const rangeStart = Math.max(0, range.start);
+    const start = Math.max(annotation.start, rangeStart);
     const end = Math.min(annotation.end, range.end);
     if (end <= start) continue;
     pieces.push({
-      start: joined.start + (start - range.start),
-      end: joined.start + (end - range.start)
+      start: joined.start + (start - rangeStart),
+      end: joined.start + (end - rangeStart)
     });
   }
   return pieces;
@@ -1737,6 +1745,7 @@ const visibleAnnotations = computed(() => {
 
   const { v0, v1, dispW } = view;
   const dur = v1 - v0;
+  const tolerancePx = (ANNOTATION_OVERLAP_TOLERANCE_SECONDS / dur) * dispW;
   const laneEnds: number[] = [];
   const pieces = props.annotations
     .flatMap((annotation) =>
@@ -1750,12 +1759,14 @@ const visibleAnnotations = computed(() => {
 
   for (const piece of pieces) {
     if (piece.end <= v0 || piece.start >= v1) continue;
-    const left =
+    let left =
       margin.value.left + ((Math.max(piece.start, v0) - v0) / dur) * dispW;
     const right =
       margin.value.left + ((Math.min(piece.end, v1) - v0) / dur) * dispW;
-    let lane = laneEnds.findIndex((end) => end <= left);
+    let lane = laneEnds.findIndex((end) => end <= left + tolerancePx);
     if (lane === -1) lane = laneEnds.push(0) - 1;
+    left = Math.max(left, laneEnds[lane] ?? left);
+    if (right <= left) continue;
     laneEnds[lane] = right;
     items.push({
       key: `${piece.annotation.id}-${piece.index}`,
@@ -4226,6 +4237,16 @@ watch(
     }
 
     resetAndCleanupAudioResources();
+    // The reset clears the ranges. When they are the parent's selections that
+    // define which audio is loaded, they have to come back: the audio is cut
+    // from props.selected regardless, and without the ranges the overlays and
+    // the joined timeline (annotations) are gone. Pages that load their audio
+    // after mounting - every bearer-authorized one - hit this every time.
+    if (props.downloadOnlySelections) {
+      isSyncingSelectedFromParent.value = true;
+      ranges.value = cloneRanges(props.selected ?? []);
+      isSyncingSelectedFromParent.value = false;
+    }
     // isLoading will be set to true by loadAndProcessAudio
     loadAndProcessAudio();
   },
