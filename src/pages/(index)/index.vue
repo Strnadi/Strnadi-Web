@@ -2,15 +2,12 @@
 import { MapEvents } from '@/views/map/RecordingsMap.vue';
 import MapControls from '@/views/map/controls/Mobile.vue';
 import { useEventLast } from '@/utils/events';
-import { useCssVar, useMediaQuery } from '@vueuse/core';
+import { useMediaQuery } from '@vueuse/core';
+import { DESKTOP_MEDIA_QUERY } from '@/constants/Breakpoints';
 import { useRouter } from 'vue-router';
-import { computed } from 'vue';
 
 const router = useRouter();
-const desktopBp = useCssVar('--breakpoint-desktop', document.documentElement);
-const isDesktop = useMediaQuery(
-  computed(() => `(min-width: ${desktopBp.value})`)
-);
+const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
 
 useEventLast(MapEvents, 'click', ({ recording, recordingId }) => {
   const id = recordingId ?? recording?.id;

@@ -14,7 +14,7 @@
       <div
         v-for="a in visibleAnnotations.items"
         :key="a.key"
-        class="spectrogram-annotation absolute flex items-center justify-center overflow-hidden border-x border-white text-sm font-medium text-gray-900 select-none"
+        class="spectrogram-annotation absolute flex items-center justify-center overflow-hidden border-x border-white px-0.5 text-xs font-semibold text-gray-900 select-none"
         :style="{
           left: `${a.left}px`,
           width: `${a.width}px`,
@@ -24,7 +24,10 @@
         }"
         :title="a.title"
       >
-        <span v-if="a.width >= 14">{{ a.label }}</span>
+        <span
+          v-if="a.width >= 14"
+          class="min-w-0 truncate"
+        >{{ a.label }}</span>
       </div>
     </div>
     <div

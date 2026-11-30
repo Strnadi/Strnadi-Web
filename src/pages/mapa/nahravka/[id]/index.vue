@@ -28,7 +28,10 @@ import ProfilePhoto from '@/components/ProfilePhoto.vue';
 import ExpandableImage from '@/components/ExpandableImage.vue';
 import TranslatedText, { t } from '@/components/TranslatedText.vue';
 import { getDialectStrings } from '@/utils/dialects';
-import { songElementAnnotations } from '@/utils/song-elements';
+import {
+  partAudioOffsets,
+  songElementAnnotations
+} from '@/utils/song-elements';
 
 const recordingId = useRouteParams<Numeric>('id');
 
@@ -196,20 +199,19 @@ const analysisQueries = useQueries({
 
 const partAnalyses = computed(() => {
   const parts = recording.value?.parts ?? [];
-  const firstStart = firstPartStart.value;
+  // Analysis times are seconds into each part's own audio; shift them to where
+  // that audio sits in the parts played back to back.
+  const offsets = partAudioOffsets(
+    parts,
+    parts.map((_, index) => analysisQueries.value[index]?.data?.duration)
+  );
   return parts
     .map((part, index) => {
       const query = analysisQueries.value[index];
-      const start = part.startDate ? new Date(part.startDate).getTime() : null;
       return {
         part,
         index,
-        // Segment intervals are relative to the part; shift them so the times
-        // line up with the spectrogram, which starts at the first part.
-        offset:
-          start !== null && firstStart !== null
-            ? Math.max(0, (start - firstStart) / 1000)
-            : 0,
+        offset: offsets[index] ?? 0,
         isLoading: query?.isPending ?? true,
         isError: query?.isError ?? false,
         isForbidden: isForbidden(query?.error),

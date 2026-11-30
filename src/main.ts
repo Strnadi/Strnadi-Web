@@ -7,6 +7,7 @@ import axios from 'axios';
 import {
   // createApp,
   createVaporApp,
+  nextTick,
   // defineCustomElement,
   defineVaporCustomElement,
   vaporInteropPlugin
@@ -38,6 +39,7 @@ import {
 import { initializeProjects, projectStore } from '@/state/ProjectStore';
 import { installAppUpdates } from '@/services/appUpdate';
 import type { MobilePresentation } from '@/router-meta';
+import { DESKTOP_MEDIA_QUERY } from '@/constants/Breakpoints';
 
 // // @ts-expect-error No types available.
 // import VueVirtualScroller from 'vue-virtual-scroller';
@@ -83,12 +85,7 @@ const addRouteGuard = (
   });
 };
 
-const desktopBp = getComputedStyle(document.documentElement)
-  .getPropertyValue('--breakpoint-desktop')
-  .trim();
-
-const desktopQuery = window.matchMedia(`(min-width: ${desktopBp})`);
-// const mobileQuery = window.matchMedia(`(max-width: ${desktopBp})`);
+const desktopQuery = window.matchMedia(DESKTOP_MEDIA_QUERY);
 
 const initialIsDesktop = desktopQuery.matches;
 
@@ -338,33 +335,62 @@ reducedMotionQuery.addEventListener('change', (event) => {
   allowViewTransitions = !event.matches;
 });
 
-if ('startViewTransition' in document) {
+// The new snapshot of a view transition is taken once its update callback
+// settles, so that callback must not settle before the new page is in the DOM.
+// Starting the transition in beforeResolve means the route's lazy chunks are
+// already loaded; the callback then lets the navigation commit and waits for
+// Vue to render it. Calling next() from a beforeEach inside the callback (the
+// old approach) settled it immediately, so on a slow chunk load the browser
+// animated the old page into itself and Safari kept showing that stale frame.
+const VIEW_TRANSITION_UPDATE_TIMEOUT = 1000;
+
+if (document.startViewTransition) {
   let isViewTransitioning = false;
 
-  router.beforeEach((to, from, next) => {
+  router.beforeResolve((to, from) => {
     if (
       !allowViewTransitions ||
       isViewTransitioning ||
       !from.name ||
       to.fullPath === from.fullPath
     ) {
-      next();
-      return;
+      return true;
     }
 
-    try {
-      isViewTransitioning = true;
-      const transition = document.startViewTransition(() => {
-        next();
+    return new Promise<boolean>((allowNavigation) => {
+      let finishUpdate!: () => void;
+      const updated = new Promise<void>((resolve) => {
+        finishUpdate = resolve;
       });
-
-      transition.finished.finally(() => {
+      // A later guard can still cancel or redirect the navigation, and the
+      // browser must never be left holding a frozen frame.
+      const fallback = window.setTimeout(() => {
+        allowNavigation(true);
+        finishUpdate();
+      }, VIEW_TRANSITION_UPDATE_TIMEOUT);
+      const stopListening = router.afterEach(() => {
+        stopListening();
+        void nextTick().then(finishUpdate);
+      });
+      const cleanUp = () => {
         isViewTransitioning = false;
-      });
-    } catch (_error) {
-      isViewTransitioning = false;
-      next();
-    }
+        window.clearTimeout(fallback);
+        stopListening();
+      };
+
+      try {
+        isViewTransitioning = true;
+        const transition = document.startViewTransition!(() => {
+          allowNavigation(true);
+          return updated;
+        });
+        transition.finished.finally(cleanUp);
+      } catch {
+        cleanUp();
+        finishUpdate();
+        allowNavigation(true);
+      }
+    });
   });
 }
 

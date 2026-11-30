@@ -23,7 +23,10 @@ export interface RecordingPartResponse {
   gpsLongitudeStart: number | null;
   gpsLatitudeEnd: number | null;
   gpsLongitudeEnd: number | null;
-  /** Duration in seconds, as stored by the API. */
+  /**
+   * Size of the audio as stored by the API - bytes, not seconds (4.5 s of
+   * 48 kHz 16-bit mono reads 432078). Use startDate/endDate for durations.
+   */
   length: number | null;
 }
 

@@ -1,13 +1,10 @@
 <script setup vapor lang="ts">
 import MobileDefault from '@/layouts/mobile/default.vue';
 import DesktopDefault from '@/layouts/desktop/default.vue';
-import { useCssVar, useMediaQuery } from '@vueuse/core';
-import { computed } from 'vue';
+import { useMediaQuery } from '@vueuse/core';
+import { DESKTOP_MEDIA_QUERY } from '@/constants/Breakpoints';
 
-const desktopBp = useCssVar('--breakpoint-desktop', document.documentElement);
-const isDesktop = useMediaQuery(
-  computed(() => `(min-width: ${desktopBp.value})`)
-);
+const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
 </script>
 
 <template>

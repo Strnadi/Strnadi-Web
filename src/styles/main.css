@@ -27,6 +27,7 @@
 }
 
 @theme {
+  /* Keep in sync with DESKTOP_BREAKPOINT in src/constants/Breakpoints.ts. */
   --breakpoint-desktop: 60rem;
 }
 

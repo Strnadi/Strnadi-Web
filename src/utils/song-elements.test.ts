@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ClassificationResult } from '@/api/recordings';
-import { songElementAnnotations, songElementColor } from './song-elements';
+import {
+  partAudioOffsets,
+  songElementAnnotations,
+  songElementColor
+} from './song-elements';
 
 const result = (
   overrides: Partial<ClassificationResult>
@@ -16,8 +20,37 @@ const result = (
 });
 
 describe('songElementColor', () => {
-  it('gives the same element the same colour regardless of case', () => {
-    expect(songElementColor('B')).toBe(songElementColor(' b '));
+  it('gives the known elements fixed colours', () => {
+    expect(songElementColor('phrase')).toBe('#c0c4c8');
+    expect(songElementColor('B')).not.toBe(songElementColor('Bh'));
+  });
+
+  it('gives an unknown element a stable colour', () => {
+    expect(songElementColor('Q')).toBe(songElementColor('Q'));
+  });
+});
+
+describe('partAudioOffsets', () => {
+  const part = (startDate: string, endDate: string) => ({ startDate, endDate });
+
+  it('places parts back to back in list order, ignoring the wall clock', () => {
+    // Listed out of order and overlapping, as many preprod recordings are.
+    const parts = [
+      part('2026-05-01T10:05:00Z', '2026-05-01T10:05:30Z'),
+      part('2026-05-01T10:00:00Z', '2026-05-01T10:00:10Z'),
+      part('2026-05-01T10:05:20Z', '2026-05-01T10:05:25Z')
+    ];
+
+    expect(partAudioOffsets(parts)).toEqual([0, 30, 40]);
+  });
+
+  it('prefers the analysed duration over the wall clock', () => {
+    const parts = [
+      part('2026-05-01T10:00:00Z', '2026-05-01T10:00:10Z'),
+      part('2026-05-01T10:00:10Z', '2026-05-01T10:00:20Z')
+    ];
+
+    expect(partAudioOffsets(parts, [9.5, null])).toEqual([0, 9.5]);
   });
 });
 
@@ -65,5 +98,22 @@ describe('songElementAnnotations', () => {
     );
 
     expect(annotations.map((annotation) => annotation.label)).toEqual(['X']);
+  });
+
+  it('leaves out background frames', () => {
+    const annotations = songElementAnnotations(
+      result({
+        elements: [
+          { name: 'bg', start: 0, end: 1, confidence: 0.9 },
+          { name: 'phrase', start: 1, end: 2.5, confidence: 0.9 }
+        ]
+      }),
+      1,
+      0
+    );
+
+    expect(annotations.map((annotation) => annotation.label)).toEqual([
+      'phrase'
+    ]);
   });
 });
