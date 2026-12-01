@@ -16,6 +16,8 @@ import {
 import { accountStore } from '@/state/AccountStore.ts';
 import { useRouter } from 'vue-router';
 import CategoryEditorForm from '@/views/CategoryEditorForm.vue';
+import CategoryTranslationEditor from '@/views/CategoryTranslationEditor.vue';
+import { Permissions } from '@/api/permissions';
 
 const name = useRouteParams<string>('name');
 const router = useRouter();
@@ -26,6 +28,10 @@ const { data: categories } = useQuery({
 });
 const currentCategory = computed(() =>
   categories.value?.find((category) => category.name === name.value)
+);
+
+const canManageTranslations = computed(() =>
+  accountStore.hasPermission(Permissions.ManageArticleTranslations)
 );
 
 const categoryArticles = ref<ArticleSummary[]>([]);
@@ -96,5 +102,9 @@ const { mutate: mutateCategory, isPending, error } = useMutation({
     identity-readonly
     :submitting="isPending"
     @submit="mutateCategory()"
+  />
+  <CategoryTranslationEditor
+    v-if="canManageTranslations"
+    :category-id="currentCategory?.id"
   />
 </template>
